@@ -1,0 +1,16 @@
+.env
+.env.local
+.env.*.local
+
+# Go build artifacts
+bin/
+*.exe
+*.test
+*.out
+coverage.out
+
+# Local logs
+*.log
+
+# macOS
+.DS_Store
