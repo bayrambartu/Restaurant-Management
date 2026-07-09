@@ -4,7 +4,9 @@ import (
 	"context"
 	"golang-restaurant-management/database"
 	"golang-restaurant-management/models"
+	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -67,7 +69,16 @@ func CreateTable() gin.HandlerFunc {
 			return
 
 		}
-
+		count, err := tableCollection.CountDocuments(ctx, bson.M{"table_number": table.Table_number})
+		if err != nil {
+			log.Panic(err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "error occurred while checking table existence"})
+			return
+		}
+		if count > 0 {
+			c.JSON(http.StatusConflict, gin.H{"error": "Table with the same table number already exists"})
+			return
+		}
 		table.CreatedAt = time.Now()
 		table.UpdatedAt = time.Now()
 		table.ID = primitive.NewObjectID()
@@ -129,5 +140,30 @@ func UpdateTable() gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, result)
+	}
+}
+
+func DeleteTable() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
+		defer cancel()
+
+		tableNumberParam := c.Param("table_number")
+		tableNumber, err := strconv.Atoi(tableNumberParam)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "table_number must be a valid integer"})
+			return
+		}
+
+		result, err := tableCollection.DeleteOne(ctx, bson.M{"table_number": tableNumber})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Table item was not deleted"})
+			return
+		}
+		if result.DeletedCount == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Table item not found"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "Table item deleted successfully"})
 	}
 }

@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"context"
-	"fmt"
 	"golang-restaurant-management/database"
 	"golang-restaurant-management/models"
 	"log"
@@ -56,14 +55,24 @@ func GetInvoice() gin.HandlerFunc {
 
 		err := invoiceCollection.FindOne(ctx, bson.M{"invoice_id": invoiceId}).Decode(&invoice)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "error occured while listing invoice items"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "invoice not found"})
+			return
 		}
 		var invoiceView InvoiceViewFormat
 
 		allOrderItems, err := ItemsByOrder(invoice.Order_id)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "error occured while listing order items"})
+			return
 		}
+		if len(allOrderItems) == 0 {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "no order items found",
+			})
+			return
+		}
+
+		invoiceView.Payment_due = allOrderItems[0]["payment_due"]
 		invoiceView.Order_id = invoice.Order_id
 		invoiceView.Payment_due_date = invoice.Payment_due_date
 		invoiceView.Payment_method = "null"
@@ -73,9 +82,8 @@ func GetInvoice() gin.HandlerFunc {
 
 		invoiceView.Invoice_id = invoice.Invoice_id
 		invoiceView.Payment_status = invoice.Payment_status
-		invoiceView.Payment_due = allOrderItems[0]["payment_due"]
 		invoiceView.Table_number = allOrderItems[0]["table_number"]
-		invoiceView.Order_details = allOrderItems[0]["order_details"]
+		invoiceView.Order_details = allOrderItems[0]["order_items"]
 
 		c.JSON(http.StatusOK, invoiceView)
 	}
@@ -92,8 +100,7 @@ func CreateInvoice() gin.HandlerFunc {
 		var order models.Order
 		err := orderCollection.FindOne(ctx, bson.M{"order_id": invoice.Order_id}).Decode(&order)
 		if err != nil {
-			msg := fmt.Sprintf("Order was not found")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Order was not found"})
 			return
 		}
 		status := "PENDING"
@@ -117,8 +124,7 @@ func CreateInvoice() gin.HandlerFunc {
 
 		result, err := invoiceCollection.InsertOne(ctx, invoice)
 		if err != nil {
-			msg := fmt.Sprintf("Invoice item was not created")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Invoice item was not created"})
 			return
 		}
 		c.JSON(http.StatusOK, result)
@@ -143,6 +149,9 @@ func UpdateInvoice() gin.HandlerFunc {
 		if invoice.Payment_method != nil {
 			updateObj = append(updateObj, primitive.E{Key: "payment_method", Value: invoice.Payment_method})
 		}
+		if invoice.Payment_status != nil {
+			updateObj = append(updateObj, primitive.E{Key: "payment_status", Value: invoice.Payment_status})
+		}
 
 		invoice.UpdatedAt = time.Now()
 
@@ -159,13 +168,12 @@ func UpdateInvoice() gin.HandlerFunc {
 			ctx,
 			filter,
 			bson.D{
-				{"$set", updateObj},
+				{Key: "$set", Value: updateObj},
 			},
 			&opt,
 		)
 		if err != nil {
-			msg := fmt.Sprintf("invoice item update failed")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "invoice item update failed"})
 			return
 		}
 		c.JSON(http.StatusOK, result)

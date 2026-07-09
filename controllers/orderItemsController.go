@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"context"
-	"fmt"
 	"golang-restaurant-management/database"
 	"golang-restaurant-management/models"
 	"log"
@@ -18,6 +17,7 @@ import (
 
 type OrderItemPack struct {
 	Table_id    *string
+	Order_id    *string
 	Order_items []models.OrderItem
 }
 
@@ -38,8 +38,11 @@ func GetOrderItems() gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
+		// c.JSON(http.StatusOK, gin.H{
+		// 	"order_items": allOrderItems,
+		// 	"table_id":    Table_id,
+		// })
 		c.JSON(http.StatusOK, allOrderItems)
-
 	}
 
 }
@@ -65,116 +68,116 @@ func ItemsByOrder(id string) ([]primitive.M, error) {
 	defer cancel()
 
 	matchStage := bson.D{
-		{"$match", bson.D{
-			{"order_id", id},
+		{Key: "$match", Value: bson.D{
+			{Key: "order_id", Value: id},
 		}},
 	}
 
 	lookupMenuStage := bson.D{
-		{"$lookup", bson.D{
-			{"from", "menu"},
-			{"localField", "food_id"},
-			{"foreignField", "food_id"},
-			{"as", "food"},
+		{Key: "$lookup", Value: bson.D{
+			{Key: "from", Value: "food"},
+			{Key: "localField", Value: "food_id"},
+			{Key: "foreignField", Value: "food_id"},
+			{Key: "as", Value: "food"},
 		}},
 	}
 
 	unwindMenuStage := bson.D{
-		{"$unwind", bson.D{
-			{"path", "$food"},
-			{"preserveNullAndEmptyArrays", true},
+		{Key: "$unwind", Value: bson.D{
+			{Key: "path", Value: "$food"},
+			{Key: "preserveNullAndEmptyArrays", Value: true},
 		}},
 	}
 
 	lookupOrderStage := bson.D{
-		{"$lookup", bson.D{
-			{"from", "order"},
-			{"localField", "order_id"},
-			{"foreignField", "order_id"},
-			{"as", "order"},
+		{Key: "$lookup", Value: bson.D{
+			{Key: "from", Value: "order"},
+			{Key: "localField", Value: "order_id"},
+			{Key: "foreignField", Value: "order_id"},
+			{Key: "as", Value: "order"},
 		}},
 	}
 
 	unwindOrderStage := bson.D{
-		{"$unwind", bson.D{
-			{"path", "$order"},
-			{"preserveNullAndEmptyArrays", true},
+		{Key: "$unwind", Value: bson.D{
+			{Key: "path", Value: "$order"},
+			{Key: "preserveNullAndEmptyArrays", Value: true},
 		}},
 	}
 
 	lookupTableStage := bson.D{
-		{"$lookup", bson.D{
-			{"from", "table"},
-			{"localField", "order.table_id"},
-			{"foreignField", "table_id"},
-			{"as", "table"},
+		{Key: "$lookup", Value: bson.D{
+			{Key: "from", Value: "table"},
+			{Key: "localField", Value: "order.table_id"},
+			{Key: "foreignField", Value: "table_id"},
+			{Key: "as", Value: "table"},
 		}},
 	}
 
 	unwindTableStage := bson.D{
-		{"$unwind", bson.D{
-			{"path", "$table"},
-			{"preserveNullAndEmptyArrays", true},
+		{Key: "$unwind", Value: bson.D{
+			{Key: "path", Value: "$table"},
+			{Key: "preserveNullAndEmptyArrays", Value: true},
 		}},
 	}
 
 	projectStage := bson.D{
-		{"$project", bson.D{
+		{Key: "$project", Value: bson.D{
 
-			{"_id", 0},
+			{Key: "_id", Value: 0},
 
-			{"order_id", "$order.order_id"},
-			{"table_id", "$table.table_id"},
-			{"table_number", "$table.table_number"},
+			{Key: "order_id", Value: "$order.order_id"},
+			{Key: "table_id", Value: "$table.table_id"},
+			{Key: "table_number", Value: "$table.table_number"},
 
-			{"food_name", "$food.name"},
-			{"food_image", "$food.food_image"},
-			{"price", "$food.price"},
+			{Key: "food_name", Value: "$food.name"},
+			{Key: "food_image", Value: "$food.food_image"},
+			{Key: "price", Value: "$food.price"},
 
-			{"quantity", 1},
+			{Key: "quantity", Value: 1},
 
 			// price * quantity
-			{"amount", bson.D{
-				{"$multiply", bson.A{"$food.price", "$quantity"}},
+			{Key: "amount", Value: bson.D{
+				{Key: "$multiply", Value: bson.A{"$food.price", "$quantity"}},
 			}},
 		}},
 	}
 
 	groupStage := bson.D{
-		{"$group", bson.D{
+		{Key: "$group", Value: bson.D{
 
-			{"_id", bson.D{
-				{"order_id", "$order_id"},
-				{"table_id", "$table_id"},
-				{"table_number", "$table_number"},
+			{Key: "_id", Value: bson.D{
+				{Key: "order_id", Value: "$order_id"},
+				{Key: "table_id", Value: "$table_id"},
+				{Key: "table_number", Value: "$table_number"},
 			}},
 
-			{"payment_due", bson.D{
-				{"$sum", "$amount"},
+			{Key: "payment_due", Value: bson.D{
+				{Key: "$sum", Value: "$amount"},
 			}},
 
-			{"total_count", bson.D{
-				{"$sum", 1},
+			{Key: "total_count", Value: bson.D{
+				{Key: "$sum", Value: 1},
 			}},
 
-			{"order_items", bson.D{
-				{"$push", "$$ROOT"},
+			{Key: "order_items", Value: bson.D{
+				{Key: "$push", Value: "$$ROOT"},
 			}},
 		}},
 	}
 
 	projectStage2 := bson.D{
-		{"$project", bson.D{
+		{Key: "$project", Value: bson.D{
 
-			{"_id", 0},
+			{Key: "_id", Value: 0},
 
-			{"order_id", "$_id.order_id"},
-			{"table_id", "$_id.table_id"},
-			{"table_number", "$_id.table_number"},
+			{Key: "order_id", Value: "$_id.order_id"},
+			{Key: "table_id", Value: "$_id.table_id"},
+			{Key: "table_number", Value: "$_id.table_number"},
 
-			{"payment_due", 1},
-			{"total_count", 1},
-			{"order_items", 1},
+			{Key: "payment_due", Value: 1},
+			{Key: "total_count", Value: 1},
+			{Key: "order_items", Value: 1},
 		}},
 	}
 
@@ -210,17 +213,31 @@ func GetOrderItem() gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 		defer cancel()
 
-		orderItemId := c.Param("order_item_id")
+		orderItemID := c.Param("order_item_id")
+
 		var orderItem models.OrderItem
-		err := orderItemCollection.FindOne(ctx, bson.M{"order_item_id": orderItemId}).Decode(&orderItem)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "error occured while fetching order item"})
+
+		err := orderItemCollection.FindOne(
+			ctx,
+			bson.M{"orderitem_id": orderItemID},
+		).Decode(&orderItem)
+
+		if err == mongo.ErrNoDocuments {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "order item not found",
+			})
 			return
 		}
+
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+
 		c.JSON(http.StatusOK, orderItem)
-
 	}
-
 }
 
 func UpdateOrderItem() gin.HandlerFunc {
@@ -230,7 +247,7 @@ func UpdateOrderItem() gin.HandlerFunc {
 
 		var orderItem models.OrderItem
 		orderItemId := c.Param("order_item_id")
-		filter := bson.M{"order_item_id": orderItemId}
+		filter := bson.M{"orderitem_id": orderItemId}
 		var updateObj primitive.D
 
 		if err := c.BindJSON(&orderItem); err != nil {
@@ -239,19 +256,19 @@ func UpdateOrderItem() gin.HandlerFunc {
 		}
 
 		if orderItem.UnitPrice != nil {
-			updateObj = append(updateObj, bson.E{"unit_price", *orderItem.UnitPrice})
+			updateObj = append(updateObj, bson.E{Key: "unit_price", Value: *orderItem.UnitPrice})
 		}
 
 		if orderItem.Quantity != nil {
-			updateObj = append(updateObj, bson.E{"quantity", *orderItem.Quantity})
+			updateObj = append(updateObj, bson.E{Key: "quantity", Value: *orderItem.Quantity})
 		}
 
 		if orderItem.Food_id != nil {
-			updateObj = append(updateObj, bson.E{"food_id", *orderItem.Food_id})
+			updateObj = append(updateObj, bson.E{Key: "food_id", Value: *orderItem.Food_id})
 		}
 
 		orderItem.UpdatedAt = time.Now()
-		updateObj = append(updateObj, bson.E{"updated_at", orderItem.UpdatedAt})
+		updateObj = append(updateObj, bson.E{Key: "updated_at", Value: orderItem.UpdatedAt})
 
 		upsert := true
 		opt := options.UpdateOptions{
@@ -262,13 +279,12 @@ func UpdateOrderItem() gin.HandlerFunc {
 			ctx,
 			filter,
 			bson.D{
-				{"$set", updateObj},
+				{Key: "$set", Value: updateObj},
 			},
 			&opt,
 		)
 		if err != nil {
-			msg := fmt.Sprintf("order item update failed")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "order item update failed"})
 			return
 		}
 		c.JSON(http.StatusOK, result)
@@ -293,7 +309,18 @@ func CreateOrderItem() gin.HandlerFunc {
 		order.OrderDate = time.Now()
 		orderItemsToBeInserted := []interface{}{}
 		order.Table_id = orderItemPack.Table_id
-		order_id := OrderItemOrderCreator(order)
+
+		order_id := ""
+		if orderItemPack.Order_id != nil && *orderItemPack.Order_id != "" {
+			err := orderCollection.FindOne(ctx, bson.M{"order_id": *orderItemPack.Order_id}).Decode(&order)
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
+				return
+			}
+			order_id = *orderItemPack.Order_id
+		} else {
+			order_id = OrderItemOrderCreator(order)
+		}
 
 		for _, orderItem := range orderItemPack.Order_items {
 			orderItem.Order_id = order_id
